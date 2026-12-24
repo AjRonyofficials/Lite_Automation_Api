@@ -116,6 +116,39 @@ export function TweaksView({
         </form>
       </section>
 
+      {/* Public API Base URL */}
+      <section className="rounded-xl border border-white/[0.08] bg-[#0e0e12] p-4 sm:p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[15px] sm:text-base font-semibold text-zinc-100">
+            API Base URL
+          </h2>
+          {tweaks.customBaseUrl && (
+            <button
+              type="button"
+              onClick={() => onSaveTweaks({ ...tweaks, customBaseUrl: '' })}
+              className="text-xs text-blue-400 hover:text-blue-300 transition-colors"
+            >
+              Use current origin
+            </button>
+          )}
+        </div>
+        <p className="text-xs sm:text-sm text-zinc-400">
+          Customize the Base URL displayed in API Docs (for example your Vercel production
+          domain). Leave blank to use the active host automatically.
+        </p>
+        <input
+          type="url"
+          value={tweaks.customBaseUrl}
+          onChange={(e) => onSaveTweaks({ ...tweaks, customBaseUrl: e.target.value })}
+          placeholder={
+            typeof window !== 'undefined'
+              ? window.location.origin
+              : 'https://your-app.vercel.app'
+          }
+          className="w-full rounded-lg border border-white/[0.1] bg-[#09090b] px-3.5 py-2.5 font-mono text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-blue-500 focus:outline-none"
+        />
+      </section>
+
       {/* Polling & Formatting Preferences */}
       <section className="rounded-xl border border-white/[0.08] bg-[#0e0e12] p-4 sm:p-5 space-y-5">
         <h2 className="text-[15px] sm:text-base font-semibold text-zinc-100">

@@ -55,6 +55,7 @@ export interface ConsoleHit {
 
 export interface TweaksConfig {
   apiKeyOverride: string;
+  customBaseUrl: string;
   autoRefreshSeconds: 2 | 5 | 10 | 0;
   maskNumbers: boolean;
   isNationalDefault: boolean;

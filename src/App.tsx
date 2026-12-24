@@ -298,7 +298,13 @@ export default function App() {
       )}
 
       {activePage === 'api-docs' && (
-        <ApiDocsView apiKeyOverride={tweaks.apiKeyOverride} />
+        <ApiDocsView
+          apiKeyOverride={tweaks.apiKeyOverride}
+          customBaseUrl={tweaks.customBaseUrl}
+          onChangeBaseUrl={(customBaseUrl) =>
+            handleSaveTweaks({ ...tweaks, customBaseUrl })
+          }
+        />
       )}
 
       {activePage === 'tweaks' && (

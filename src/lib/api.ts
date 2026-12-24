@@ -12,6 +12,7 @@ const ALLOCATED_STORAGE_KEY = 'zenex_sms_allocated_v1';
 
 export const DEFAULT_TWEAKS: TweaksConfig = {
   apiKeyOverride: '',
+  customBaseUrl: '',
   autoRefreshSeconds: 2,
   maskNumbers: false,
   isNationalDefault: false,
@@ -25,6 +26,7 @@ export function loadTweaks(): TweaksConfig {
     const parsed = JSON.parse(raw) as Partial<TweaksConfig>;
     return {
       apiKeyOverride: typeof parsed.apiKeyOverride === 'string' ? parsed.apiKeyOverride : '',
+      customBaseUrl: typeof parsed.customBaseUrl === 'string' ? parsed.customBaseUrl : '',
       autoRefreshSeconds:
         parsed.autoRefreshSeconds === 2 ||
         parsed.autoRefreshSeconds === 5 ||

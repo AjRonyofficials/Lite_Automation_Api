@@ -5,13 +5,20 @@ import { allocateNumber, fetchConsoleHits, fetchLiveAccess, fetchSuccessOtps } f
 
 interface ApiDocsViewProps {
   apiKeyOverride: string;
+  customBaseUrl: string;
+  onChangeBaseUrl: (url: string) => void;
 }
 
 type PlaygroundEndpoint = 'getnum' | 'liveaccess' | 'success-otp' | 'console';
 
-export function ApiDocsView({ apiKeyOverride }: ApiDocsViewProps) {
-  const baseUrl =
+export function ApiDocsView({
+  apiKeyOverride,
+  customBaseUrl,
+  onChangeBaseUrl,
+}: ApiDocsViewProps) {
+  const defaultOrigin =
     typeof window !== 'undefined' ? window.location.origin : 'https://your-app.vercel.app';
+  const baseUrl = (customBaseUrl.trim() || defaultOrigin).replace(/\/+$/, '');
 
   const [selectedEndpoint, setSelectedEndpoint] = useState<PlaygroundEndpoint>('getnum');
   const [ridInput, setRidInput] = useState('26134');
@@ -143,10 +150,25 @@ export function ApiDocsView({ apiKeyOverride }: ApiDocsViewProps) {
     <div className="space-y-5">
       {/* Base URL Card */}
       <section className="rounded-xl border border-white/[0.08] bg-[#0e0e12] p-4 sm:p-5 space-y-3">
-        <p className="text-xs sm:text-sm text-zinc-400">Base URL</p>
-        <div className="rounded-lg border border-white/[0.09] bg-[#09090b] px-3.5 py-2.5 font-mono text-xs sm:text-sm text-zinc-100 break-all">
-          {baseUrl}
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs sm:text-sm text-zinc-400">Base URL</p>
+          {customBaseUrl.trim() && (
+            <button
+              type="button"
+              onClick={() => onChangeBaseUrl('')}
+              className="text-xs text-blue-400 hover:text-blue-300 transition-colors"
+            >
+              Reset to current origin
+            </button>
+          )}
         </div>
+        <input
+          type="url"
+          value={customBaseUrl}
+          onChange={(e) => onChangeBaseUrl(e.target.value)}
+          placeholder={defaultOrigin}
+          className="w-full rounded-lg border border-white/[0.09] bg-[#09090b] px-3.5 py-2.5 font-mono text-xs sm:text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-blue-500 focus:outline-none"
+        />
         <CopyButton text={fullDocsText} label="Copy All" className="w-full py-2.5" />
       </section>
 
