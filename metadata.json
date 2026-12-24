@@ -1,0 +1,6 @@
+{
+  "name": "ZENEX SMS",
+  "description": "Real-time virtual number provisioning, live OTP console, active access ranges, and REST API workspace powered by Zenex.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
