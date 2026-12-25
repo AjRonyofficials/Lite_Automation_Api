@@ -40,6 +40,9 @@ export function DashboardView({
   const [rid, setRid] = useState('');
   const [latestAllocated, setLatestAllocated] = useState<AllocatedNumberRecord | null>(null);
 
+  const liveSampleRange = services[0]?.ranges[0] || hits[0]?.range || '';
+  const suggestedRid = liveSampleRange.replace(/x+$/i, '').trim();
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!rid.trim() || allocating) return;
@@ -103,7 +106,7 @@ export function DashboardView({
             type="text"
             value={rid}
             onChange={(e) => setRid(e.target.value)}
-            placeholder="Range ID (e.g. 26134)"
+            placeholder={suggestedRid ? `Range ID (e.g. ${suggestedRid})` : 'Enter Range ID'}
             className="w-full rounded-lg border border-white/[0.1] bg-[#09090b] px-3.5 py-2.5 font-mono text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
           <button

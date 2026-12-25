@@ -1,9 +1,11 @@
-export interface ZenexResponseMeta {
+import type { IncomingMessage, ServerResponse } from 'node:http';
+
+interface ZenexResponseMeta {
   code: number;
   status: string;
 }
 
-export interface NormalizedGetNumResponse {
+interface NormalizedGetNumResponse {
   meta: ZenexResponseMeta;
   data: {
     full_number: string;
@@ -18,13 +20,13 @@ export interface NormalizedGetNumResponse {
   rid: string;
 }
 
-export interface ServiceRangeDetail {
+interface ServiceRangeDetail {
   range: string;
   tag: string;
   hits: number;
 }
 
-export interface NormalizedServiceAccess {
+interface NormalizedServiceAccess {
   sid: string;
   ranges: string[];
   range_details: ServiceRangeDetail[];
@@ -32,7 +34,7 @@ export interface NormalizedServiceAccess {
   last_at: number;
 }
 
-export interface NormalizedLiveAccessResponse {
+interface NormalizedLiveAccessResponse {
   meta: ZenexResponseMeta;
   data: {
     cached: boolean;
@@ -42,7 +44,7 @@ export interface NormalizedLiveAccessResponse {
   rid: string;
 }
 
-export interface NormalizedOtpRecord {
+interface NormalizedOtpRecord {
   otp_id: string;
   number: string;
   message: string;
@@ -52,7 +54,7 @@ export interface NormalizedOtpRecord {
   operator?: string;
 }
 
-export interface NormalizedSuccessOtpResponse {
+interface NormalizedSuccessOtpResponse {
   meta: ZenexResponseMeta;
   data: {
     cached: boolean;
@@ -62,7 +64,7 @@ export interface NormalizedSuccessOtpResponse {
   rid: string;
 }
 
-export interface NormalizedConsoleHit {
+interface NormalizedConsoleHit {
   id: string;
   range: string;
   sid: string;
@@ -72,7 +74,7 @@ export interface NormalizedConsoleHit {
   time: number;
 }
 
-export interface NormalizedConsoleResponse {
+interface NormalizedConsoleResponse {
   meta: ZenexResponseMeta;
   data: {
     cached: boolean;
@@ -87,13 +89,24 @@ interface CacheEntry<T> {
   expiresAt: number;
 }
 
+interface VercelLikeRequest extends IncomingMessage {
+  body?: unknown;
+  query?: Record<string, unknown>;
+}
+
 const liveAccessCache = new Map<string, CacheEntry<NormalizedLiveAccessResponse>>();
 const consoleCache = new Map<string, CacheEntry<NormalizedConsoleResponse>>();
 
 const ZENEX_API_BASE = 'https://api.zenexnetwork.com/v1';
 const ZENEX_BROADCAST_URL = 'https://www.zenexnetwork.com/api/v1/global-broadcast';
 
-export function resolveApiKey(headerValue?: string | string[]): string {
+function sendJson(res: ServerResponse, statusCode: number, body: unknown): void {
+  res.statusCode = statusCode;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.end(JSON.stringify(body));
+}
+
+function resolveApiKey(headerValue?: string | string[]): string {
   const headerKey = Array.isArray(headerValue) ? headerValue[0] : headerValue;
   if (headerKey && headerKey.trim().length > 0) {
     return headerKey.trim();
@@ -101,7 +114,7 @@ export function resolveApiKey(headerValue?: string | string[]): string {
   return (process.env.ZENEX_API_KEY || '').trim();
 }
 
-export function isServerKeyConfigured(): boolean {
+function isServerKeyConfigured(): boolean {
   return Boolean((process.env.ZENEX_API_KEY || '').trim());
 }
 
@@ -132,7 +145,7 @@ function deriveNationalNumber(noPlus: string, rawNational?: string): string {
   return noPlus;
 }
 
-export function sanitizeRid(input: unknown): { rid: string; range: string } | null {
+function sanitizeRid(input: unknown): { rid: string; range: string } | null {
   if (typeof input !== 'string' && typeof input !== 'number') {
     return null;
   }
@@ -144,13 +157,11 @@ export function sanitizeRid(input: unknown): { rid: string; range: string } | nu
   if (!/^[a-zA-Z0-9]{2,24}$/.test(cleaned)) {
     return null;
   }
-  const hasWildcard = /x+$/i.test(cleaned);
   const rid = cleaned.replace(/x+$/i, '');
   if (!rid || !/^[0-9a-zA-Z]{2,18}$/.test(rid)) {
     return null;
   }
-  const range = hasWildcard ? `${rid}XXX` : `${rid}XXX`;
-  return { rid, range };
+  return { rid, range: `${rid}XXX` };
 }
 
 async function fetchZenexJson(
@@ -183,7 +194,34 @@ async function fetchZenexJson(
   };
 }
 
-export async function zenexGetNum(params: {
+async function readJsonBody(req: VercelLikeRequest): Promise<Record<string, unknown>> {
+  if (req.body && typeof req.body === 'object') {
+    return req.body as Record<string, unknown>;
+  }
+  if (typeof req.body === 'string' && req.body.trim()) {
+    return JSON.parse(req.body) as Record<string, unknown>;
+  }
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of req) {
+    if (typeof chunk === 'string') {
+      chunks.push(new TextEncoder().encode(chunk));
+    } else {
+      chunks.push(chunk as Uint8Array);
+    }
+  }
+  const totalLen = chunks.reduce((sum, c) => sum + c.byteLength, 0);
+  const merged = new Uint8Array(totalLen);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.byteLength;
+  }
+  const raw = new TextDecoder().decode(merged).trim();
+  if (!raw) return {};
+  return JSON.parse(raw) as Record<string, unknown>;
+}
+
+async function zenexGetNum(params: {
   apiKey: string;
   ridOrRange: unknown;
   isNational?: boolean;
@@ -209,7 +247,7 @@ export async function zenexGetNum(params: {
       payload: {
         meta: { code: 400, status: 'error' },
         data: null,
-        message: 'Invalid rid or range. Provide range digits (e.g. 26134 or 447384XXX).',
+        message: 'Invalid rid or range. Provide active range digits.',
         rid: '',
       },
     };
@@ -226,7 +264,6 @@ export async function zenexGetNum(params: {
     }),
   });
 
-  // Fallback once with raw rid if upstream rejects the XXX suffix
   if (!res.ok && res.status === 400 && range !== rid) {
     res = await fetchZenexJson(`${ZENEX_API_BASE}/getnum`, apiKey, {
       method: 'POST',
@@ -287,7 +324,7 @@ export async function zenexGetNum(params: {
   };
 }
 
-export async function zenexConsole(params: {
+async function zenexConsole(params: {
   apiKey: string;
   bypassCache?: boolean;
 }): Promise<{ status: number; payload: NormalizedConsoleResponse }> {
@@ -366,7 +403,7 @@ export async function zenexConsole(params: {
   return { status: 200, payload };
 }
 
-export async function zenexLiveAccess(params: {
+async function zenexLiveAccess(params: {
   apiKey: string;
   bypassCache?: boolean;
 }): Promise<{ status: number; payload: NormalizedLiveAccessResponse }> {
@@ -417,7 +454,6 @@ export async function zenexLiveAccess(params: {
     };
   }
 
-  // Build latest timestamp map per service from broadcast feed
   const serviceLastAt = new Map<string, number>();
   if (broadcastRes && broadcastRes.ok && Array.isArray(broadcastRes.body.data)) {
     for (const row of broadcastRes.body.data as Array<Record<string, unknown>>) {
@@ -493,7 +529,7 @@ export async function zenexLiveAccess(params: {
   return { status: 200, payload };
 }
 
-export async function zenexSuccessOtp(params: {
+async function zenexSuccessOtp(params: {
   apiKey: string;
 }): Promise<{ status: number; payload: NormalizedSuccessOtpResponse }> {
   const { apiKey } = params;
@@ -555,4 +591,124 @@ export async function zenexSuccessOtp(params: {
       rid: 'success-otp',
     },
   };
+}
+
+export default async function handler(req: VercelLikeRequest, res: ServerResponse) {
+  const url = new URL(req.url || '/', 'http://localhost');
+  const rawQueryEndpoint = Array.isArray(req.query?.endpoint)
+    ? req.query?.endpoint[0]
+    : req.query?.endpoint;
+  const queryEndpoint =
+    (typeof rawQueryEndpoint === 'string' && rawQueryEndpoint) ||
+    url.searchParams.get('endpoint') ||
+    '';
+  const pathSegment = url.pathname.split('/').filter(Boolean).pop() || '';
+  const endpoint = (queryEndpoint || pathSegment).toLowerCase();
+
+  const apiKey = resolveApiKey(
+    req.headers['x-zenex-key'] || req.headers['mapikey']
+  );
+
+  try {
+    if (endpoint === 'status') {
+      if (req.method !== 'GET') {
+        return sendJson(res, 405, {
+          meta: { code: 405, status: 'error' },
+          data: null,
+          message: 'Method not allowed. Use GET.',
+          rid: '',
+        });
+      }
+      return sendJson(res, 200, {
+        serverKeyConfigured: isServerKeyConfigured(),
+      });
+    }
+
+    if (endpoint === 'getnum') {
+      if (req.method !== 'POST') {
+        return sendJson(res, 405, {
+          meta: { code: 405, status: 'error' },
+          data: null,
+          message: 'Method not allowed. Use POST.',
+          rid: '',
+        });
+      }
+      let body: Record<string, unknown> = {};
+      try {
+        body = await readJsonBody(req);
+      } catch {
+        return sendJson(res, 400, {
+          meta: { code: 400, status: 'error' },
+          data: null,
+          message: 'Invalid JSON request body.',
+          rid: '',
+        });
+      }
+      const result = await zenexGetNum({
+        apiKey,
+        ridOrRange: body.rid ?? body.range,
+        isNational: Boolean(body.is_national),
+        removePlus: Boolean(body.remove_plus),
+      });
+      return sendJson(res, result.status, result.payload);
+    }
+
+    if (endpoint === 'liveaccess') {
+      if (req.method !== 'GET') {
+        return sendJson(res, 405, {
+          meta: { code: 405, status: 'error' },
+          data: null,
+          message: 'Method not allowed. Use GET.',
+          rid: '',
+        });
+      }
+      const bypassCache =
+        url.searchParams.get('refresh') === '1' || req.query?.refresh === '1';
+      const result = await zenexLiveAccess({ apiKey, bypassCache });
+      return sendJson(res, result.status, result.payload);
+    }
+
+    if (endpoint === 'success-otp') {
+      if (req.method !== 'GET') {
+        return sendJson(res, 405, {
+          meta: { code: 405, status: 'error' },
+          data: null,
+          message: 'Method not allowed. Use GET.',
+          rid: '',
+        });
+      }
+      const result = await zenexSuccessOtp({ apiKey });
+      return sendJson(res, result.status, result.payload);
+    }
+
+    if (endpoint === 'console') {
+      if (req.method !== 'GET') {
+        return sendJson(res, 405, {
+          meta: { code: 405, status: 'error' },
+          data: null,
+          message: 'Method not allowed. Use GET.',
+          rid: '',
+        });
+      }
+      const bypassCache =
+        url.searchParams.get('refresh') === '1' || req.query?.refresh === '1';
+      const result = await zenexConsole({ apiKey, bypassCache });
+      return sendJson(res, result.status, result.payload);
+    }
+
+    return sendJson(res, 404, {
+      meta: { code: 404, status: 'error' },
+      data: null,
+      message: `Unknown Zenex endpoint: ${endpoint}`,
+      rid: '',
+    });
+  } catch (error) {
+    return sendJson(res, 502, {
+      meta: { code: 502, status: 'error' },
+      data: null,
+      message:
+        error instanceof Error ? error.message : 'Upstream Zenex request failed.',
+      rid: '',
+    });
+  }
 }

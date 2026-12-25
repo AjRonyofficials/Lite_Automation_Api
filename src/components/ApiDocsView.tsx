@@ -1,12 +1,22 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Loader2, Play } from 'lucide-react';
 import { CopyButton } from './CopyButton';
-import { allocateNumber, fetchConsoleHits, fetchLiveAccess, fetchSuccessOtps } from '../lib/api';
+import {
+  allocateNumber,
+  fetchConsoleHits,
+  fetchLiveAccess,
+  fetchSuccessOtps,
+  rangeToRid,
+} from '../lib/api';
+import type { ConsoleHit, OtpRecord, ServiceAccessItem } from '../types';
 
 interface ApiDocsViewProps {
   apiKeyOverride: string;
   customBaseUrl: string;
   onChangeBaseUrl: (url: string) => void;
+  services: ServiceAccessItem[];
+  otps: OtpRecord[];
+  hits: ConsoleHit[];
 }
 
 type PlaygroundEndpoint = 'getnum' | 'liveaccess' | 'success-otp' | 'console';
@@ -15,83 +25,101 @@ export function ApiDocsView({
   apiKeyOverride,
   customBaseUrl,
   onChangeBaseUrl,
+  services,
+  otps,
+  hits,
 }: ApiDocsViewProps) {
   const defaultOrigin =
     typeof window !== 'undefined' ? window.location.origin : 'https://your-app.vercel.app';
   const baseUrl = (customBaseUrl.trim() || defaultOrigin).replace(/\/+$/, '');
 
+  const liveRid = services[0]?.ranges[0]
+    ? rangeToRid(services[0].ranges[0])
+    : hits[0]?.range
+      ? rangeToRid(hits[0].range)
+      : '';
+
   const [selectedEndpoint, setSelectedEndpoint] = useState<PlaygroundEndpoint>('getnum');
-  const [ridInput, setRidInput] = useState('26134');
+  const [ridInput, setRidInput] = useState(liveRid);
   const [running, setRunning] = useState(false);
   const [playgroundOutput, setPlaygroundOutput] = useState<string | null>(null);
   const [playgroundStatus, setPlaygroundStatus] = useState<number | null>(null);
 
-  const getNumReqSample = `{
-  "rid": "26134"
-}`;
+  useEffect(() => {
+    if (!ridInput && liveRid) {
+      setRidInput(liveRid);
+    }
+  }, [liveRid, ridInput]);
+
+  const getNumReqSample = JSON.stringify(
+    { rid: liveRid || '<active_range_id>' },
+    null,
+    2
+  );
 
   const getNumResSample = `{
   "meta": { "code": 200, "status": "ok" },
   "data": {
-    "full_number": "+447404333228",
-    "national_number": "7404333228",
-    "no_plus_number": "447404333228",
-    "country": "United Kingdom",
-    "operator": "EE"
+    "full_number": "+...",
+    "national_number": "...",
+    "no_plus_number": "...",
+    "country": "...",
+    "operator": "..."
   },
   "message": "number allocated",
-  "rid": "..."
+  "rid": "${liveRid || '...'}"
 }`;
 
-  const liveAccessResSample = `{
-  "meta": { "code": 200, "status": "ok" },
-  "data": {
-    "cached": true,
-    "services": [
-      {
-        "sid": "Facebook",
-        "ranges": ["22899XXX"],
-        "last_at": 1779460000000
-      }
-    ]
-  },
-  "message": "ok",
-  "rid": "..."
-}`;
+  const liveAccessResSample = JSON.stringify(
+    {
+      meta: { code: 200, status: 'ok' },
+      data: {
+        cached: true,
+        services: services.slice(0, 1).map((s) => ({
+          sid: s.sid,
+          ranges: s.ranges.slice(0, 2),
+          last_at: s.last_at,
+        })),
+      },
+      message: 'ok',
+      rid: 'liveaccess',
+    },
+    null,
+    2
+  );
 
-  const successOtpResSample = `{
-  "meta": { "code": 200, "status": "ok" },
-  "data": {
-    "cached": false,
-    "otps": [
-      {
-        "otp_id": "ZX_9A8B7C6D5E_0",
-        "number": "447404333228",
-        "message": "Your code is 123456",
-        "time": 1779460000000
-      }
-    ]
-  },
-  "message": "ok",
-  "rid": "..."
-}`;
+  const successOtpResSample = JSON.stringify(
+    {
+      meta: { code: 200, status: 'ok' },
+      data: {
+        cached: false,
+        otps: otps.slice(0, 1),
+      },
+      message: 'ok',
+      rid: 'success-otp',
+    },
+    null,
+    2
+  );
 
-  const consoleResSample = `{
-  "meta": { "code": 200, "status": "ok" },
-  "data": {
-    "cached": false,
-    "hits": [
-      {
-        "range": "22501XXX",
-        "sid": "WhatsApp",
-        "message": "Your code is 123-456",
-        "time": 1779460000000
-      }
-    ]
-  },
-  "message": "ok",
-  "rid": "..."
-}`;
+  const consoleResSample = JSON.stringify(
+    {
+      meta: { code: 200, status: 'ok' },
+      data: {
+        cached: false,
+        hits: hits.slice(0, 1).map((h) => ({
+          range: h.range,
+          sid: h.sid,
+          message: h.message,
+          time: h.time,
+        })),
+      },
+      message: 'ok',
+      rid: 'console',
+    },
+    null,
+    2
+  );
 
   const fullDocsText = [
     `ZENEX SMS API Reference`,
@@ -117,7 +145,7 @@ export function ApiDocsView({
       let result;
       if (selectedEndpoint === 'getnum') {
         result = await allocateNumber({
-          rid: ridInput.trim() || '26134',
+          rid: ridInput.trim() || liveRid,
           apiKeyOverride,
         });
       } else if (selectedEndpoint === 'liveaccess') {
@@ -208,7 +236,7 @@ export function ApiDocsView({
             type="text"
             value={ridInput}
             onChange={(e) => setRidInput(e.target.value)}
-            placeholder="26134"
+            placeholder={liveRid || 'Enter rid'}
             className="w-full rounded-lg border border-white/[0.1] bg-[#09090b] px-3.5 py-2.5 font-mono text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-blue-500 focus:outline-none"
           />
         )}

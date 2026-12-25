@@ -5,6 +5,10 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/api/zenex/:endpoint",
+      "destination": "/api/zenex?endpoint=:endpoint"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }

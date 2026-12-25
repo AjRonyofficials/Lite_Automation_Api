@@ -252,6 +252,7 @@ export default function App() {
       {activePage === 'get-number' && (
         <GetNumberView
           prefillRid={prefillRid}
+          services={services}
           allocatedHistory={allocatedHistory}
           onAllocate={handleAllocate}
           onDeleteRecord={handleDeleteRecord}
@@ -304,6 +305,9 @@ export default function App() {
           onChangeBaseUrl={(customBaseUrl) =>
             handleSaveTweaks({ ...tweaks, customBaseUrl })
           }
+          services={services}
+          otps={otps}
+          hits={hits}
         />
       )}
 

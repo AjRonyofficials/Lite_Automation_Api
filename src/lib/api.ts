@@ -80,12 +80,57 @@ function buildHeaders(apiKeyOverride?: string): HeadersInit {
   return headers;
 }
 
+async function safeFetchEnvelope<T>(
+  input: RequestInfo | URL,
+  init?: RequestInit
+): Promise<ApiEnvelope<T>> {
+  try {
+    const res = await fetch(input, init);
+    const text = await res.text();
+    const trimmed = text.trim();
+    if (!trimmed) {
+      return {
+        meta: { code: res.status || 500, status: 'error' },
+        data: null,
+        message: res.statusText || 'Empty server response',
+        rid: '',
+      };
+    }
+    try {
+      return JSON.parse(trimmed) as ApiEnvelope<T>;
+    } catch {
+      const isHtml = trimmed.startsWith('<');
+      return {
+        meta: { code: res.status || 500, status: 'error' },
+        data: null,
+        message: isHtml
+          ? 'API returned HTML instead of JSON. Check Vercel /api/zenex function logs.'
+          : trimmed.slice(0, 160),
+        rid: '',
+      };
+    }
+  } catch (err) {
+    return {
+      meta: { code: 500, status: 'error' },
+      data: null,
+      message: err instanceof Error ? err.message : 'Network request failed',
+      rid: '',
+    };
+  }
+}
+
 export async function fetchServerStatus(): Promise<{ serverKeyConfigured: boolean }> {
-  const res = await fetch('/api/zenex/status');
-  if (!res.ok) {
+  try {
+    const res = await fetch('/api/zenex/status');
+    if (!res.ok) {
+      return { serverKeyConfigured: false };
+    }
+    const text = await res.text();
+    const parsed = JSON.parse(text) as { serverKeyConfigured?: boolean };
+    return { serverKeyConfigured: Boolean(parsed.serverKeyConfigured) };
+  } catch {
     return { serverKeyConfigured: false };
   }
-  return (await res.json()) as { serverKeyConfigured: boolean };
 }
 
 export async function allocateNumber(params: {
@@ -104,7 +149,7 @@ export async function allocateNumber(params: {
     status?: string;
   }>
 > {
-  const res = await fetch('/api/zenex/getnum', {
+  return safeFetchEnvelope('/api/zenex/getnum', {
     method: 'POST',
     headers: buildHeaders(params.apiKeyOverride),
     body: JSON.stringify({
@@ -113,15 +158,6 @@ export async function allocateNumber(params: {
       remove_plus: Boolean(params.removePlus),
     }),
   });
-  return (await res.json()) as ApiEnvelope<{
-    full_number: string;
-    national_number: string;
-    no_plus_number: string;
-    country: string;
-    operator: string;
-    iso?: string;
-    status?: string;
-  }>;
 }
 
 export async function fetchLiveAccess(params?: {
@@ -129,25 +165,17 @@ export async function fetchLiveAccess(params?: {
   refresh?: boolean;
 }): Promise<ApiEnvelope<{ cached: boolean; services: ServiceAccessItem[] }>> {
   const qs = params?.refresh ? '?refresh=1' : '';
-  const res = await fetch(`/api/zenex/liveaccess${qs}`, {
+  return safeFetchEnvelope(`/api/zenex/liveaccess${qs}`, {
     headers: buildHeaders(params?.apiKeyOverride),
   });
-  return (await res.json()) as ApiEnvelope<{
-    cached: boolean;
-    services: ServiceAccessItem[];
-  }>;
 }
 
 export async function fetchSuccessOtps(params?: {
   apiKeyOverride?: string;
 }): Promise<ApiEnvelope<{ cached: boolean; otps: OtpRecord[] }>> {
-  const res = await fetch('/api/zenex/success-otp', {
+  return safeFetchEnvelope('/api/zenex/success-otp', {
     headers: buildHeaders(params?.apiKeyOverride),
   });
-  return (await res.json()) as ApiEnvelope<{
-    cached: boolean;
-    otps: OtpRecord[];
-  }>;
 }
 
 export async function fetchConsoleHits(params?: {
@@ -155,13 +183,9 @@ export async function fetchConsoleHits(params?: {
   refresh?: boolean;
 }): Promise<ApiEnvelope<{ cached: boolean; hits: ConsoleHit[] }>> {
   const qs = params?.refresh ? '?refresh=1' : '';
-  const res = await fetch(`/api/zenex/console${qs}`, {
+  return safeFetchEnvelope(`/api/zenex/console${qs}`, {
     headers: buildHeaders(params?.apiKeyOverride),
   });
-  return (await res.json()) as ApiEnvelope<{
-    cached: boolean;
-    hits: ConsoleHit[];
-  }>;
 }
 
 export function extractOtpCode(message: string): string | null {

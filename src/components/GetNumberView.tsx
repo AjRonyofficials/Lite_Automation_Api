@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Loader2, Trash2 } from 'lucide-react';
 import { CopyButton } from './CopyButton';
-import { formatTimeAgo } from '../lib/api';
-import type { AllocatedNumberRecord } from '../types';
+import { formatTimeAgo, rangeToRid } from '../lib/api';
+import type { AllocatedNumberRecord, ServiceAccessItem } from '../types';
 
 interface GetNumberViewProps {
   prefillRid: string;
+  services: ServiceAccessItem[];
   allocatedHistory: AllocatedNumberRecord[];
   onAllocate: (
     rid: string,
@@ -21,6 +22,7 @@ interface GetNumberViewProps {
 
 export function GetNumberView({
   prefillRid,
+  services,
   allocatedHistory,
   onAllocate,
   onDeleteRecord,
@@ -34,6 +36,10 @@ export function GetNumberView({
   const [isNational, setIsNational] = useState(isNationalDefault);
   const [removePlus, setRemovePlus] = useState(removePlusDefault);
   const [latestAllocated, setLatestAllocated] = useState<AllocatedNumberRecord | null>(null);
+
+  const liveSuggestedRid = services[0]?.ranges[0]
+    ? rangeToRid(services[0].ranges[0])
+    : '';
 
   useEffect(() => {
     if (prefillRid) {
@@ -59,7 +65,7 @@ export function GetNumberView({
             type="text"
             value={rid}
             onChange={(e) => setRid(e.target.value)}
-            placeholder="Enter rid (e.g. 26134)"
+            placeholder={liveSuggestedRid ? `Enter rid (e.g. ${liveSuggestedRid})` : 'Enter rid'}
             className="w-full rounded-lg border border-white/[0.1] bg-[#09090b] px-3.5 py-2.5 font-mono text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
 
